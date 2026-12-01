@@ -167,12 +167,22 @@
     {% if scale.discovery.phase != 'scanning' %}
       {% if scale.scale %}
         <dl>
-          <dt>Scale</dt><dd>{{ scale.scale.ip }} <span class="muted">{{ scale.scale.mac }}</span></dd>
-          <dt>Last seen</dt><dd>{{ scale_last_seen or 'Not since it was selected' }}</dd>
+          <dt>Scale</dt><dd>{{ scale.scale.mac }} <span class="muted">{{ scale.scale.ip or 'address not seen yet' }}</span></dd>
+          <dt>Last seen</dt><dd>{{ scale_last_seen or 'Not since it was set up' }}</dd>
+          <dt>Method</dt><dd>{% if scale.passive %}Listening for the scale joining the network{% else %}Probing its address every few seconds{% endif %}</dd>
         </dl>
-        <p class="muted">Give the scale a fixed address in your router, otherwise detection stops when its address changes.</p>
+        {% if not scale.passive %}<p class="muted">Give the scale a fixed address in your router, otherwise detection stops when its address changes.</p>{% endif %}
       {% elif scale.discovery.phase == 'idle' %}
         <p class="muted">The scale joins your Wi-Fi for a few seconds after each weigh-in. This service can notice that and sync right away, without anything being reachable from the internet.</p>
+        {% if scale.passive %}
+        <form method="post" action="/scale/set" autocomplete="off">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label for="mac">Scale hardware (MAC) address, shown in the Withings app under the device details</label>
+          <input id="mac" name="mac" type="text" spellcheck="false" placeholder="a4:7e:fa:12:34:56" required>
+          <div class="actions"><button type="submit">Watch this scale</button></div>
+        </form>
+        <p class="muted">Or let the service find it:</p>
+        {% endif %}
       {% endif %}
       <div class="actions">
         <form method="post" action="/scale/find"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ 'secondary' if scale.scale else '' }}" type="submit">{{ 'Search again' if scale.scale or scale.discovery.phase != 'idle' else 'Find my scale' }}</button></form>

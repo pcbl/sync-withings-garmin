@@ -84,14 +84,19 @@ shared Wi-Fi.
 
 ### Optional: scale detection
 
-A Withings Wi-Fi scale joins the network for a few seconds after each weigh-in. In step 4
-of the web UI press *Find my scale*, step on the scale, and pick the device that appears.
-The service then syncs about half a minute after every weigh-in. Give the scale a fixed
-address in your router afterwards.
+A Withings Wi-Fi scale joins the network for a few seconds after each weigh-in. The
+service can notice that and sync about half a minute later.
 
-This only works if the scale uses Wi-Fi on the same network as the host. A scale that
-syncs through your phone over Bluetooth never appears. Under Docker it needs
-`network_mode: host`.
+In step 4 of the web UI enter the scale's hardware (MAC) address, which the Withings app
+shows in the device details. The service then listens for that device announcing itself
+on the network. It needs no IP address and sends nothing. Alternatively press
+*Find my scale*, step on the scale, and pick the device that appears.
+
+Requirements: the scale uses Wi-Fi on the same network as the host (a scale that syncs
+through your phone over Bluetooth never appears), and the service may open a raw socket.
+The systemd unit grants exactly that capability (`CAP_NET_RAW`). Under Docker use
+`network_mode: host` and `cap_add: [NET_RAW]`. Without the capability the service falls
+back to probing the scale's last known address, which then should be fixed in your router.
 
 ## Syncing past weigh-ins
 

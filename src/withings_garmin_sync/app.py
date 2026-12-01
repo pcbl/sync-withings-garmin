@@ -272,6 +272,11 @@ def create_app(
                 flash("ok", "Scale saved. From now on a weigh-in triggers a sync about half a minute later.")
             else:
                 flash("bad", "That device is no longer in the list. Search again.")
+        elif action == "set":
+            if watcher.set_mac(form.get("mac", "")):
+                flash("ok", "Scale saved. The next weigh-in triggers a sync about half a minute later.")
+            else:
+                flash("bad", "That is not a hardware (MAC) address. It looks like a4:7e:fa:12:34:56.")
         elif action == "forget":
             watcher.forget()
             flash("ok", "Scale detection switched off. The daily sync and the Sync now button still work.")

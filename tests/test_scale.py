@@ -38,6 +38,13 @@ class FakeNet:
     async def subnet_hosts(self):
         return [f"192.168.1.{i}" for i in range(1, 255)]
 
+    def listen_arp(self, on_frame):
+        self.on_frame = on_frame
+        return True
+
+    def stop_listening(self):
+        self.on_frame = None
+
 
 class FakeSyncer:
     def __init__(self) -> None:
@@ -154,7 +161,7 @@ async def test_scale_card_in_ui(settings, state, fake_withings, fake_garmin, mon
             app.state.scale.discovery.candidates = [{"ip": SCALE[0], "mac": SCALE[1], "withings": True}]
             await c.post("/scale/choose", data={"csrf": csrf, "ip": SCALE[0]})
             page = (await c.get("/")).text
-            assert "Watching" in page and SCALE[0] in page
+            assert "Scale is awake" in page and SCALE[0] in page  # just selected: still awake
 
 
 # -- private mode and the daily schedule --------------------------------------------------
@@ -206,3 +213,31 @@ def test_local_install_config(monkeypatch, tmp_path):
     monkeypatch.setenv("DAILY_SYNC_TIMES", "25:00")
     with pytest.raises(ConfigError):
         Settings.from_env(require_admin=True)
+
+
+async def test_scale_known_only_by_mac_is_detected_passively(state):
+    from withings_garmin_sync.scale import normalize_mac
+
+    assert normalize_mac("A4-7E-FA-12-34-56") == normalize_mac("a47efa123456") == "a4:7e:fa:12:34:56"
+    assert normalize_mac("not a mac") is None and normalize_mac("a4:7e:fa") is None
+
+    net, syncer = FakeNet(), FakeSyncer()
+    watcher = ScaleWatcher(state, syncer, net)
+    assert not watcher.set_mac("garbage") and watcher.set_mac("A4:7E:FA:12:34:56")
+    assert state.get("scale") == {"mac": "a4:7e:fa:12:34:56", "ip": ""}
+    assert not await watcher.probe_once() and net.poked == []  # no address: nothing to probe
+
+    watcher.on_arp("bb:bb:bb:00:00:02", "192.168.1.60")  # someone else
+    assert syncer.triggers == 0 and not watcher.present
+    watcher.on_arp("a4:7e:fa:12:34:56", "0.0.0.0")       # address probe while joining
+    watcher.on_arp("a4:7e:fa:12:34:56", "192.168.1.77")  # then its real address
+    watcher.on_arp("a4:7e:fa:12:34:56", "192.168.1.77")
+    await watcher._burst
+    assert syncer.triggers == 3 and watcher.present      # one weigh-in, one burst
+    assert state.get("scale") == {"mac": "a4:7e:fa:12:34:56", "ip": "192.168.1.77"}  # address learned
+    assert state.get("scale_last_seen")
+
+    watcher._last_present = time.time() - 500             # next morning
+    watcher.on_arp("a4:7e:fa:12:34:56", "192.168.1.91")  # router gave it a new address
+    await watcher._burst
+    assert syncer.triggers == 6 and state.get("scale")["ip"] == "192.168.1.91"

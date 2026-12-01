@@ -72,6 +72,9 @@ ExecStart=$APP_DIR/.venv/bin/wgsync serve
 Restart=on-failure
 RestartSec=15
 NoNewPrivileges=true
+# Lets the service hear the scale announce itself on the network (ARP), nothing more.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
 PrivateTmp=true
 ProtectSystem=strict
 ReadWritePaths=$APP_DIR/data
