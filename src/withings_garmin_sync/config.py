@@ -75,7 +75,7 @@ class Settings:
     host: str = "0.0.0.0"  # noqa: S104 - right for containers; native installs use 127.0.0.1
     webhooks: bool = True
     scale_detection: bool = True
-    daily_sync_times: tuple[tuple[int, int], ...] = ((12, 0), (21, 0))
+    daily_sync_times: tuple[tuple[int, int], ...] = ((8, 0), (10, 0), (16, 0), (22, 0))
     withings_callback_url: str = ""  # only when it differs from PUBLIC_URL/withings/callback
 
     # -- derived -----------------------------------------------------------
@@ -162,12 +162,12 @@ class Settings:
             port, interval, backfill = 8080, 360, 0
 
         daily: tuple[tuple[int, int], ...] = ()
-        daily_raw = get("DAILY_SYNC_TIMES") or get("DAILY_SYNC_TIME") or "12:00,21:00"
+        daily_raw = get("DAILY_SYNC_TIMES") or get("DAILY_SYNC_TIME") or "08:00,10:00,16:00,22:00"
         if daily_raw.lower() not in {"off", "none", "false"}:
             for part in daily_raw.split(","):
                 match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", part.strip())
                 if not match:
-                    problems.append("DAILY_SYNC_TIMES must look like 12:00,21:00 (24-hour clock) or be 'off'")
+                    problems.append("DAILY_SYNC_TIMES must look like 08:00,16:00 (24-hour clock) or be 'off'")
                     break
                 daily += ((int(match.group(1)), int(match.group(2))),)
 

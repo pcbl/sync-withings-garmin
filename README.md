@@ -29,7 +29,7 @@ scale ──Wi-Fi──> Withings cloud <──fetch── this service ──up
 
 | Trigger | Delay | Needs |
 | --- | --- | --- |
-| Scheduled syncs at `DAILY_SYNC_TIMES` (default 12:00 and 21:00) | Same day | Nothing |
+| Scheduled syncs at `DAILY_SYNC_TIMES` (default 08:00, 10:00, 16:00 and 22:00) | Same day | Nothing |
 | Safety poll every `RESYNC_INTERVAL_MINUTES` (default 6 hours) | Hours | Nothing |
 | **Sync now** button in the web UI | Immediate | Nothing |
 | Scale detection: the service sees the scale join your Wi-Fi | About half a minute | Scale on the same network, native install |
@@ -142,7 +142,7 @@ All settings are environment variables, documented in [.env.example](.env.exampl
 | `PUBLIC_URL` | Address you open in the browser. Must be HTTPS when `WEBHOOKS=true`. |
 | `ADMIN_PASSWORD` | Web UI password, at least 12 characters. |
 | `WEBHOOKS` | `true` for Withings webhooks, `false` for local-only. |
-| `DAILY_SYNC_TIMES` | Scheduled syncs, e.g. `12:00,21:00`, in your Withings timezone. |
+| `DAILY_SYNC_TIMES` | Scheduled syncs, e.g. `08:00,10:00,16:00,22:00`, in your Withings timezone. |
 | `WITHINGS_CALLBACK_URL` | Callback registered at Withings, if not `PUBLIC_URL/withings/callback`. |
 | `SCALE_DETECTION` | Enables the optional scale detection card. |
 | `DRY_RUN` | `true` logs what would be uploaded without touching Garmin. |

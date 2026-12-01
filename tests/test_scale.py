@@ -204,7 +204,7 @@ def test_local_install_config(monkeypatch, tmp_path):
     monkeypatch.setenv("WEBHOOKS", "false")
     local = Settings.from_env(require_admin=True)
     assert local.oauth_redirect_uri == "http://192.168.1.10:8099/withings/callback"
-    assert local.daily_sync_times == ((12, 0), (21, 0))
+    assert local.daily_sync_times == ((8, 0), (10, 0), (16, 0), (22, 0))
     monkeypatch.setenv("WITHINGS_CALLBACK_URL", "https://registered.example/withings/callback")
     monkeypatch.setenv("DAILY_SYNC_TIMES", "07:30, 13:00,22:15")
     custom = Settings.from_env(require_admin=True)
