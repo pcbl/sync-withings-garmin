@@ -1,0 +1,31 @@
+# Secrets come from .env (git-ignored). Nothing secret belongs in this file.
+services:
+  sync:
+    build: .
+    image: withings-garmin-sync:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      PORT: "8080"
+    volumes:
+      - wgsync-data:/data
+    ports:
+      # Local only. The public HTTPS side is a tunnel (Cloudflare or Tailscale).
+      - "127.0.0.1:8080:8080"
+
+  # Optional: Cloudflare Tunnel sidecar. Enable with:
+  #   docker compose --profile cloudflare up -d
+  # In the tunnel's public hostname settings, point the service to http://sync:8080
+  cloudflared:
+    profiles: ["cloudflare"]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - sync
+
+volumes:
+  wgsync-data:
