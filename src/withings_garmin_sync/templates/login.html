@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sign in · Withings to Garmin</title>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<main class="login">
+  <div class="card">
+    <h1>Withings to Garmin</h1>
+    <p class="muted">Sign in with the admin password of this service.</p>
+    {% if error %}<div class="flash bad" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login">
+      <label for="password">Admin password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+      <div class="actions"><button type="submit">Sign in</button></div>
+    </form>
+  </div>
+</main>
+</body>
+</html>

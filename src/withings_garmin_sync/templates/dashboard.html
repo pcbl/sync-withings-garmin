@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Withings to Garmin</title>
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js" defer></script>
+</head>
+<body {% if busy %}data-busy="1"{% endif %} data-sig="{{ signature }}">
+<main>
+  <header class="top">
+    <h1>Withings to Garmin</h1>
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="secondary" type="submit">Sign out</button>
+    </form>
+  </header>
+
+  {% if flash %}<div class="flash {{ flash.kind }}" role="status">{{ flash.text }}</div>{% endif %}
+  {% if dry_run %}<div class="flash bad">Dry run is on: weigh-ins are logged but not uploaded to Garmin.</div>{% endif %}
+
+  <!-- Step 1: Withings developer app -->
+  <section class="card">
+    <div class="card-head">
+      <h2><span class="step">1</span>Withings developer app</h2>
+      {% if w.configured %}<span class="pill ok">Configured</span>{% else %}<span class="pill warn">Needed</span>{% endif %}
+    </div>
+    {% if w.configured_from_env %}
+      <p class="muted">Client ID and secret are set in the <code>.env</code> file.</p>
+    {% else %}
+      {% if not w.configured %}
+      <ol class="steps">
+        <li>Open the <a href="https://developer.withings.com/dashboard/" target="_blank" rel="noopener noreferrer">Withings developer dashboard</a> and create an application of type <strong>Public API</strong>.</li>
+        <li>Enter this as its callback URL:</li>
+      </ol>
+      <code class="copy">{{ callback_url }}</code>
+      <p class="muted">Then paste the client ID and secret that Withings shows you.</p>
+      {% else %}
+      <p class="muted">Callback URL registered at Withings must be:</p>
+      <code class="copy">{{ callback_url }}</code>
+      {% endif %}
+      <form method="post" action="/withings/app" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="client_id">Client ID</label>
+        <input id="client_id" name="client_id" type="text" required spellcheck="false"
+               placeholder="{{ 'Saved. Enter a new value to replace it.' if w.configured else '' }}">
+        <label for="client_secret">Client secret</label>
+        <input id="client_secret" name="client_secret" type="password" required autocomplete="off">
+        <div class="actions"><button type="submit" {% if w.configured %}class="secondary"{% endif %}>{{ 'Replace keys' if w.configured else 'Save keys' }}</button></div>
+      </form>
+    {% endif %}
+  </section>
+
+  <!-- Step 2: Withings account -->
+  <section class="card">
+    <div class="card-head">
+      <h2><span class="step">2</span>Withings account</h2>
+      {% if w.authorized %}<span class="pill ok">Connected</span>
+      {% else %}<span class="pill warn">Not connected</span>{% endif %}
+    </div>
+    {% if w.authorized %}
+      <dl>
+        <dt>Withings user</dt><dd>{{ w.userid }}</dd>
+        <dt>Webhook</dt>
+        <dd>
+          {% if not webhooks %}<span class="muted">Off. Nothing is reachable from the internet.</span>
+          {% elif status.webhook_subscribed %}<span class="pill ok">Registered</span>
+          {% elif status.webhook_subscribed is none %}<span class="pill warn">Checking</span>
+          {% else %}<span class="pill bad">Failed</span> <span class="muted">{{ status.webhook_error }}</span>{% endif %}
+        </dd>
+      </dl>
+      <div class="actions">
+        <form method="post" action="/withings/connect"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary" type="submit">Reconnect</button></form>
+        <form method="post" action="/withings/disconnect"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger" type="submit">Disconnect</button></form>
+      </div>
+    {% elif w.configured %}
+      <ol class="steps">
+        <li>Press the button. Withings opens in a new tab. Approve access there.</li>
+        <li>If that tab then shows this page as connected, you are done.</li>
+        <li>If it shows an error like "site can't be reached", that is expected on a private install. Copy the full address from that tab's address bar, paste it below and press Finish. Be quick: the code in it is valid for 30 seconds.</li>
+      </ol>
+      <div class="actions">
+        <form method="post" action="/withings/connect" target="_blank" rel="opener"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Connect Withings</button></form>
+      </div>
+      <form method="post" action="/withings/paste" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="pasted">Address from the Withings tab</label>
+        <input id="pasted" name="url" type="text" spellcheck="false" placeholder="https://…/withings/callback?code=…&amp;state=…" required>
+        <div class="actions"><button class="secondary" type="submit">Finish</button></div>
+      </form>
+    {% else %}
+      <p class="muted">Finish step 1 first.</p>
+    {% endif %}
+  </section>
+
+  <!-- Step 3: Garmin -->
+  <section class="card">
+    <div class="card-head">
+      <h2><span class="step">3</span>Garmin Connect</h2>
+      {% if g.connected %}<span class="pill ok">Connected</span>
+      {% elif g.mfa_pending %}<span class="pill warn">Code required</span>
+      {% else %}<span class="pill warn">Not connected</span>{% endif %}
+    </div>
+    {% if g.mfa_pending %}
+      <p>Garmin sent you a verification code. Enter it within 10 minutes.</p>
+      <form method="post" action="/garmin/mfa" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="code">Verification code</label>
+        <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required autofocus>
+        <div class="actions">
+          <button type="submit">Verify</button>
+          <button class="secondary" type="submit" formaction="/garmin/cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    {% elif g.connected %}
+      <dl><dt>Account</dt><dd>{{ g.account_name or 'Session saved' }}</dd></dl>
+      <div class="actions">
+        <form method="post" action="/garmin/disconnect"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger" type="submit">Disconnect</button></form>
+      </div>
+    {% else %}
+      <p class="muted">Your password is used once for this login and is not stored. Only the Garmin session is kept.</p>
+      <form method="post" action="/garmin/login">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="email">Garmin email</label>
+        <input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="gpassword">Garmin password</label>
+        <input id="gpassword" name="password" type="password" autocomplete="current-password" required>
+        <div class="actions"><button type="submit">Log in to Garmin</button></div>
+      </form>
+    {% endif %}
+  </section>
+
+  <!-- Scale detection -->
+  {% if scale %}
+  <section class="card" id="scale">
+    <div class="card-head">
+      <h2><span class="step">4</span>Scale detection</h2>
+      {% if scale.discovery.phase == 'scanning' %}<span class="pill warn">Searching</span>
+      {% elif scale.scale and scale.present %}<span class="pill ok">Scale is awake</span>
+      {% elif scale.scale %}<span class="pill ok">Watching</span>
+      {% else %}<span class="pill warn">Optional</span>{% endif %}
+    </div>
+    {% if scale.discovery.phase == 'scanning' %}
+      <p><strong>Step on the scale now</strong> and wait until it shows your weight. Searching for <span data-live="scale_seconds">{{ scale.discovery.seconds_left }}</span> more seconds. This page updates by itself.</p>
+    {% endif %}
+    {% if scale.discovery.phase in ('scanning', 'done') %}
+      {% if scale.discovery.candidates %}
+        <p class="muted">Devices that joined the network during the search:</p>
+        <ul class="recent">
+        {% for c in scale.discovery.candidates %}
+          <li>
+            <form method="post" action="/scale/choose" class="row">
+              <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ip" value="{{ c.ip }}">
+              <span>{{ c.ip }} <span class="muted">{{ c.mac }}</span> {% if c.withings %}<span class="pill ok">Withings</span>{% endif %}</span>
+              <button type="submit" {% if not c.withings %}class="secondary"{% endif %}>This is my scale</button>
+            </form>
+          </li>
+        {% endfor %}
+        </ul>
+      {% elif scale.discovery.phase == 'done' %}
+        <p>No new device appeared. Make sure the scale is on the same network as this host, then search again.</p>
+      {% endif %}
+    {% endif %}
+    {% if scale.discovery.phase == 'failed' %}<p>The search failed: {{ scale.discovery.error }}.</p>{% endif %}
+    {% if scale.discovery.phase != 'scanning' %}
+      {% if scale.scale %}
+        <dl>
+          <dt>Scale</dt><dd>{{ scale.scale.mac }} <span class="muted">{{ scale.scale.ip or 'address not seen yet' }}</span></dd>
+          <dt>Last seen</dt><dd>{{ scale_last_seen or 'Not since it was set up' }}</dd>
+          <dt>Method</dt><dd>{% if scale.passive %}Listening for the scale joining the network{% else %}Probing its address every few seconds{% endif %}</dd>
+        </dl>
+        {% if not scale.passive %}<p class="muted">Give the scale a fixed address in your router, otherwise detection stops when its address changes.</p>{% endif %}
+      {% elif scale.discovery.phase == 'idle' %}
+        <p class="muted">The scale joins your Wi-Fi for a few seconds after each weigh-in. This service can notice that and sync right away, without anything being reachable from the internet.</p>
+        {% if scale.passive %}
+        <form method="post" action="/scale/set" autocomplete="off">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label for="mac">Scale hardware (MAC) address, shown in the Withings app under the device details</label>
+          <input id="mac" name="mac" type="text" spellcheck="false" placeholder="a4:7e:fa:12:34:56" required>
+          <div class="actions"><button type="submit">Watch this scale</button></div>
+        </form>
+        <p class="muted">Or let the service find it:</p>
+        {% endif %}
+      {% endif %}
+      <div class="actions">
+        <form method="post" action="/scale/find"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ 'secondary' if scale.scale else '' }}" type="submit">{{ 'Search again' if scale.scale or scale.discovery.phase != 'idle' else 'Find my scale' }}</button></form>
+        {% if scale.scale %}<form method="post" action="/scale/forget"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger" type="submit">Stop watching</button></form>{% endif %}
+        {% if scale.discovery.phase in ('done', 'failed') %}<form method="post" action="/scale/cancel"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary" type="submit">Close</button></form>{% endif %}
+      </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <!-- History -->
+  {% if ready %}
+  <section class="card" id="history">
+    <div class="card-head">
+      <h2>History</h2>
+      {% if history.phase == 'scanning' %}<span class="pill warn">Checking</span>
+      {% elif history.phase == 'uploading' %}<span class="pill warn">Uploading</span>
+      {% elif history.phase == 'done' %}<span class="pill ok">Done</span>
+      {% elif history.phase == 'failed' %}<span class="pill bad">Failed</span>
+      {% elif history.phase == 'stopped' %}<span class="pill warn">Stopped</span>{% endif %}
+    </div>
+
+    {% if history.phase == 'scanning' %}
+      <p>Comparing Withings and Garmin ({{ history.period }}). This page updates by itself.</p>
+    {% elif history.phase == 'uploading' %}
+      <p><strong><span data-live="history_uploaded">{{ history.uploaded }}</span> of {{ history.to_upload }}</strong> weigh-ins uploaded. This page updates by itself.</p>
+      <div class="actions">
+        <form method="post" action="/history/stop"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger" type="submit">Stop</button></form>
+      </div>
+    {% elif history.phase == 'ready' %}
+      <dl>
+        <dt>Period</dt><dd>{{ history.period }}</dd>
+        <dt>On Withings</dt><dd>{{ history.withings_total }} weigh-ins</dd>
+        <dt>Already on Garmin</dt><dd>{{ history.garmin_total }} weigh-ins</dd>
+        <dt>Missing on Garmin</dt><dd><strong>{{ history.missing|length }}</strong>{% if history.missing %} ({{ history.first }} to {{ history.last }}){% endif %}</dd>
+      </dl>
+      {% if history.missing %}
+        <ul class="recent">{% for item in history_preview %}<li>{{ item }}</li>{% endfor %}
+          {% if history.missing|length > history_preview|length %}<li class="muted">and {{ history.missing|length - history_preview|length }} more</li>{% endif %}</ul>
+        <p class="muted">Nothing has been changed yet. Uploading takes about one second per weigh-in.</p>
+        <div class="actions">
+          <form method="post" action="/history/upload"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Upload {{ history.missing|length }} to Garmin</button></form>
+          <form method="post" action="/history/reset"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary" type="submit">Cancel</button></form>
+        </div>
+      {% else %}
+        <p>Garmin already has every Withings weigh-in from this period.</p>
+        <div class="actions"><form method="post" action="/history/reset"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary" type="submit">OK</button></form></div>
+      {% endif %}
+    {% else %}
+      {% if history.phase == 'done' %}<p>{{ history.uploaded }} weigh-ins were added to Garmin.</p>
+      {% elif history.phase == 'stopped' %}<p>Stopped after {{ history.uploaded }} uploads. Check again to continue with the rest.</p>
+      {% elif history.phase == 'failed' %}<p>{{ history.uploaded }} uploaded before it failed: {{ history.error }}. Check again to continue with the rest.</p>
+      {% else %}<p class="muted">Add past Withings weigh-ins that Garmin does not have yet. You see what is missing before anything is uploaded.</p>{% endif %}
+      <form method="post" action="/history/scan">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="period">Period</label>
+        <select id="period" name="period">
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="365">Last year</option>
+          <option value="all">All time</option>
+        </select>
+        <div class="actions"><button class="secondary" type="submit">Find missing weigh-ins</button></div>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <!-- Status -->
+  <section class="card">
+    <div class="card-head">
+      <h2>Sync</h2>
+      {% if not ready %}<span class="pill warn">Setup incomplete</span>
+      {% elif status.last_error %}<span class="pill bad">Error</span>
+      {% else %}<span class="pill ok">Ready</span>{% endif %}
+    </div>
+    <dl>
+      <dt>Last check</dt><dd>{{ last_run or 'Never' }}</dd>
+      <dt>Last success</dt><dd>{{ last_success or 'Never' }}</dd>
+      {% if status.last_error %}<dt>Last error</dt><dd>{{ status.last_error }}</dd>{% endif %}
+      {% if next_daily %}<dt>Next scheduled sync</dt><dd>{{ next_daily }}</dd>{% endif %}
+    </dl>
+    {% if recent %}
+      <ul class="recent">{% for item in recent %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% elif ready %}
+      <p class="muted">No weigh-ins uploaded yet. Step on the scale.</p>
+    {% endif %}
+    {% if w.authorized %}
+    <div class="actions">
+      <form method="post" action="/sync"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Sync now</button></form>
+    </div>
+    {% endif %}
+  </section>
+</main>
+</body>
+</html>
